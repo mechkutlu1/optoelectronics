@@ -1,0 +1,29 @@
+{
+  "name": "Optoelectronics Playground",
+  "short_name": "OptoPlay",
+  "description": "Interactive closed-loop control of photonic devices — PID, ILC, MPC, ADRC",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#11151c",
+  "theme_color": "#11151c",
+  "lang": "en-GB",
+  "categories": ["education", "utilities", "science"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "screenshots": [],
+  "prefer_related_applications": false
+}

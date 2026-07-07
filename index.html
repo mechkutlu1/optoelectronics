@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover, user-scalable=yes">
+<meta name="theme-color" content="#11151c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="application-name" content="OptoPlayground">
+<meta name="apple-mobile-web-app-title" content="OptoPlayground">
+<meta name="description" content="Optoelectronics Playground: interactive closed-loop control of photonic devices. Choose a plant (laser diode APC, TEC thermal stage, Mach-Zehnder bias lock), choose a controller (PID, ILC, MPC, ADRC), tune live, and watch time response, convergence and frequency-domain plots update together.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>Optoelectronics Playground</title>
+<style>
+:root{
+  --bench:#11151c;        /* optical table graphite */
+  --panel:#171d27;        /* instrument housing */
+  --panel-2:#1c2431;
+  --grat:#26303f;         /* graticule */
+  --grat-2:#1d2532;
+  --ink:#d9e0ea;
+  --dim:#8b98a8;
+  --laser:#ff4d3d;        /* 650 nm source */
+  --amber:#e8a33d;        /* 1550 nm rendered amber */
+  --trace:#43d69a;        /* phosphor trace */
+  --ref:#5ab0ff;          /* reference / setpoint */
+  --violet:#b58cff;
+  --edge:#2b3648;
+  --mono:"SF Mono","Cascadia Code","JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --serif:Georgia,"Times New Roman",serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bench);color:var(--ink);font-family:var(--sans);-webkit-text-size-adjust:100%}
+body{padding:0 14px calc(28px + env(safe-area-inset-bottom));max-width:1180px;margin:0 auto}
+a{color:var(--ref)}
+
+/* ---------- header / optical bench ---------- */
+header{padding:20px 2px 6px}
+.kicker{font-family:var(--mono);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--amber)}
+h1{font-family:var(--mono);font-weight:600;font-size:clamp(20px,4.6vw,30px);letter-spacing:.02em;margin:6px 0 2px}
+.sub{color:var(--dim);font-size:14px;max-width:64ch;line-height:1.45}
+
+.bench{margin:16px 0 4px;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;overflow:hidden}
+.bench svg{display:block;width:100%;height:auto}
+.beam{stroke-dasharray:7 6;animation:flow 1.1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-13}}
+@media (prefers-reduced-motion:reduce){.beam{animation:none}}
+.stage-label{font-family:var(--mono);font-size:10px;fill:var(--dim)}
+.stage-box{fill:var(--panel-2);stroke:var(--edge)}
+.stage-box.active{stroke-width:2}
+
+/* ---------- pickers ---------- */
+.pickers{display:grid;grid-template-columns:1fr;gap:10px;margin-top:14px}
+@media(min-width:760px){.pickers{grid-template-columns:1fr 1fr}}
+.picker h2{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);margin:0 0 7px 2px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 auto;min-width:118px;background:var(--panel);border:1px solid var(--edge);color:var(--ink);
+  font-family:var(--mono);font-size:12.5px;padding:11px 8px;border-radius:8px;cursor:pointer;line-height:1.3;text-align:left}
+.seg button small{display:block;color:var(--dim);font-family:var(--sans);font-size:11px;margin-top:2px}
+.seg button.on{border-color:var(--accent,#ff4d3d);box-shadow:inset 0 0 0 1px var(--accent,#ff4d3d);background:var(--panel-2)}
+.seg button:focus-visible{outline:2px solid var(--ref);outline-offset:2px}
+
+/* ---------- sliders ---------- */
+.tuning{margin-top:14px;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:12px 14px 6px}
+.tuning h2{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);margin-bottom:8px}
+.sliders{display:grid;grid-template-columns:1fr;gap:2px 22px}
+@media(min-width:700px){.sliders{grid-template-columns:1fr 1fr}}
+@media(min-width:1020px){.sliders{grid-template-columns:1fr 1fr 1fr}}
+.sl{display:grid;grid-template-columns:1fr 74px;align-items:center;gap:10px;padding:7px 0}
+.sl label{font-size:13px;color:var(--ink)}
+.sl label i{color:var(--dim);font-style:normal;font-size:11.5px}
+.sl .val{font-family:var(--mono);font-size:12.5px;color:var(--amber);text-align:right}
+.sl input[type=range]{grid-column:1 / -1;width:100%;accent-color:var(--accent,#ff4d3d);height:26px;background:transparent}
+.grp{font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim);
+  border-top:1px dashed var(--grat);padding-top:9px;margin-top:5px;grid-column:1/-1}
+
+/* ---------- panels ---------- */
+.grid{display:grid;grid-template-columns:1fr;gap:14px;margin-top:16px}
+@media(min-width:900px){.grid{grid-template-columns:1fr 1fr}}
+.fig{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:10px 12px 12px;position:relative}
+.fig .bar{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.fig .bar h3{font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);font-weight:600}
+.fig .bar button{background:none;border:1px solid var(--edge);border-radius:6px;color:var(--dim);
+  font-family:var(--mono);font-size:10.5px;padding:3px 8px;cursor:pointer}
+.fig .bar button:hover{color:var(--ink)}
+.fig canvas{display:block;width:100%;height:250px;background:#0d1117;border:1px solid var(--grat-2);border-radius:6px;touch-action:pan-y}
+.fig figcaption{font-family:var(--serif);font-style:italic;font-size:12.8px;color:var(--dim);line-height:1.5;margin-top:9px}
+.fig figcaption b{color:var(--ink);font-style:normal;font-family:var(--serif)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-family:var(--mono);font-size:11px;color:var(--ink);background:var(--panel-2);border:1px solid var(--edge);
+  border-radius:6px;padding:3px 8px}
+.chip span{color:var(--amber)}
+
+/* ---------- about ---------- */
+details.about{margin-top:18px;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:12px 14px}
+details.about summary{cursor:pointer;font-family:var(--mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+details.about p{font-size:13.5px;color:var(--dim);line-height:1.55;margin:9px 0;max-width:80ch}
+details.about code{font-family:var(--mono);font-size:12px;color:var(--amber)}
+footer{margin-top:18px;color:var(--dim);font-size:12px;font-family:var(--mono);text-align:center}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="kicker">Interactive companion tool</div>
+  <h1>Optoelectronics Playground</h1>
+  <p class="sub">Pick a photonic plant, pick a controller, tune it live. The device characteristic,
+  closed-loop time response, convergence behaviour and frequency-domain analysis update together.</p>
+</header>
+
+<div class="bench" aria-hidden="true">
+  <svg viewBox="0 0 760 96" xmlns="http://www.w3.org/2000/svg">
+    <defs></defs>
+    <rect x="0" y="0" width="760" height="96" fill="none"/>
+    <!-- beams -->
+    <line id="beam1" class="beam" x1="120" y1="48" x2="300" y2="48" stroke="#ff4d3d" stroke-width="2.5"/>
+    <line id="beam2" class="beam" x1="410" y1="48" x2="590" y2="48" stroke="#ff4d3d" stroke-width="2.5"/>
+    <!-- laser + TEC stage -->
+    <g id="st-src"><rect class="stage-box" x="30" y="26" width="90" height="44" rx="6"/>
+      <text class="stage-label" x="42" y="44">LASER DIODE</text>
+      <text class="stage-label" x="42" y="58">on TEC stage</text></g>
+    <!-- modulator -->
+    <g id="st-mod"><rect class="stage-box" x="300" y="26" width="110" height="44" rx="6"/>
+      <text class="stage-label" x="313" y="44">MACH-ZEHNDER</text>
+      <text class="stage-label" x="313" y="58">modulator</text></g>
+    <!-- detector -->
+    <g id="st-det"><rect class="stage-box" x="590" y="26" width="92" height="44" rx="6"/>
+      <text class="stage-label" x="602" y="44">PHOTODIODE</text>
+      <text class="stage-label" x="602" y="58">monitor</text></g>
+    <!-- feedback path -->
+    <path d="M636 70 V 86 H 75 V 70" fill="none" stroke="#43d69a" stroke-width="1.4" stroke-dasharray="3 4"/>
+    <text class="stage-label" x="330" y="92" fill="#43d69a">feedback: measured optical power to controller</text>
+  </svg>
+</div>
+
+<div class="pickers">
+  <div class="picker">
+    <h2>1 &middot; Plant</h2>
+    <div class="seg" id="plantSeg" role="tablist"></div>
+  </div>
+  <div class="picker">
+    <h2>2 &middot; Controller</h2>
+    <div class="seg" id="ctrlSeg" role="tablist"></div>
+  </div>
+</div>
+
+<div class="tuning">
+  <h2>3 &middot; Live tuning</h2>
+  <div class="sliders" id="sliders"></div>
+</div>
+
+<div class="grid">
+  <figure class="fig">
+    <div class="bar"><h3 id="t-dev">Device characteristic</h3><button data-png="cv-dev">PNG</button></div>
+    <canvas id="cv-dev"></canvas>
+    <figcaption id="cap-dev"></figcaption>
+  </figure>
+
+  <figure class="fig">
+    <div class="bar"><h3 id="t-time">Closed-loop time response</h3><button data-png="cv-time">PNG</button></div>
+    <canvas id="cv-time"></canvas>
+    <div class="chips" id="chips"></div>
+    <figcaption id="cap-time"></figcaption>
+  </figure>
+
+  <figure class="fig">
+    <div class="bar"><h3 id="t-conv">Convergence</h3><button data-png="cv-conv">PNG</button></div>
+    <canvas id="cv-conv"></canvas>
+    <figcaption id="cap-conv"></figcaption>
+  </figure>
+
+  <figure class="fig">
+    <div class="bar"><h3 id="t-freq">Frequency domain</h3><button data-png="cv-freq">PNG</button></div>
+    <canvas id="cv-freq"></canvas>
+    <figcaption id="cap-freq"></figcaption>
+  </figure>
+</div>
+
+<details class="about">
+  <summary>About this tool, methods and citation</summary>
+  <p>This single-file web application consolidates four controller families (PID, iterative learning
+  control, model predictive control and active disturbance rejection control) applied to three
+  representative optoelectronic regulation problems: automatic power control of a laser diode with
+  thermally drifting threshold, temperature regulation of a thermoelectrically cooled laser package,
+  and quadrature bias locking of a Mach-Zehnder modulator subject to bias drift. All simulations run
+  client-side with a fixed-step solver; no data leave the device and no external libraries are used.</p>
+  <p>Plants are simulated with their static nonlinearities (L-I threshold and slope-efficiency droop,
+  the raised-cosine modulator transfer function) and first- or second-order dynamics. The frequency
+  panel shows the linearised plant magnitude response at the operating point, the analytic closed-loop
+  response for the linear controllers, and, for ILC, the frequency-domain monotonic convergence factor
+  <code>|Q(1 - L&middot;G)|</code>, which must remain below unity for robust learning.</p>
+  <p>Deployment: place <code>index.html</code>, <code>manifest.webmanifest</code>, <code>sw.js</code>,
+  <code>.nojekyll</code> and the <code>icons/</code> folder at the repository root and enable GitHub
+  Pages on the main branch. The app installs as a PWA and works offline after the first visit.</p>
+  <p id="citeLine">Suggested citation: Kutlu, M. (2026). Optoelectronics Playground: an interactive
+  single-file tool for teaching closed-loop control of photonic devices. Software available at the
+  project GitHub Pages URL.</p>
+</details>
+
+<footer>Optoelectronics Playground &middot; zero-dependency PWA &middot; 2026</footer>
+
+<script>
+"use strict";
+/* ============================================================ utilities */
+const $=id=>document.getElementById(id);
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const fmt=(v,d)=>Number(v).toFixed(d);
+let seed=12345; const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff-0.5;};
+
+/* complex helpers for frequency responses */
+const C=(re,im)=>({re,im});
+const cAdd=(a,b)=>C(a.re+b.re,a.im+b.im);
+const cMul=(a,b)=>C(a.re*b.re-a.im*b.im,a.re*b.im+a.im*b.re);
+const cDiv=(a,b)=>{const d=b.re*b.re+b.im*b.im;return C((a.re*b.re+a.im*b.im)/d,(a.im*b.re-a.re*b.im)/d);};
+const cAbs=a=>Math.hypot(a.re,a.im);
+
+/* ============================================================ plants */
+const PLANTS=[
+{
+ id:"apc", short:"Laser diode APC", desc:"L-I nonlinearity, threshold drift",
+ accent:"#ff4d3d", stage:"st-src",
+ T:4, dt:0.001, uMin:0, uMax:120, yUnit:"mW", uUnit:"mA", tUnit:"s",
+ fLo:0.05, fHi:500,
+ params:[
+  {k:"eta", lbl:"Slope efficiency &eta;<sub>d</sub>", unit:"mW/mA", min:0.05, max:0.5, step:0.01, def:0.22},
+  {k:"Ith", lbl:"Threshold current I<sub>th</sub>", unit:"mA", min:5, max:35, step:1, def:18},
+  {k:"tau", lbl:"Driver time constant &tau;<sub>a</sub>", unit:"ms", min:10, max:200, step:5, def:60},
+  {k:"drift", lbl:"Thermal threshold drift", unit:"%", min:0, max:40, step:1, def:18},
+ ],
+ ref(t){ return t<0.35 ? 0.6 : (t<2.6 ? 3.0 : 4.2); },        /* mW */
+ refILC(t,T){ const x=t/T; return 3.0*Math.pow(Math.sin(Math.PI*clamp((x-0.1)/0.8,0,1)),2); },
+ makeState(){ return {I:0, dth:0}; },
+ step(s,u,t,p,dt){
+   const tauA=p.tau/1000;
+   s.I += dt*(u - s.I)/tauA;                                   /* driver lag */
+   const drift = p.Ith*(p.drift/100)*(1-Math.exp(-t/1.4));     /* threshold heats up */
+   const Ith = p.Ith + drift;
+   const dI = Math.max(0, s.I-Ith);
+   const eta = p.eta/(1+0.012*dI);                             /* slope droop */
+   return Math.max(0, eta*dI) + 0.008*rnd();
+ },
+ lin(p){ const eta=p.eta/(1+0.012*20); return {K:eta, taus:[p.tau/1000]}; },
+ b0nom(p){ const l=this.lin(p); return l.K/l.taus[0]; },
+ sign:+1,
+ device(cv,p,op){
+   const I=[],P=[]; for(let i=0;i<=120;i++){const Ii=i; const dI=Math.max(0,Ii-p.Ith);
+     I.push(Ii); P.push(Math.max(0,(p.eta/(1+0.012*dI))*dI)); }
+   const Ph=[]; const Ith2=p.Ith*(1+p.drift/100);
+   for(let i=0;i<=120;i++){const dI=Math.max(0,I[i]-Ith2); Ph.push(Math.max(0,(p.eta/(1+0.012*dI))*dI));}
+   const g=axes(cv,[0,120],[0,Math.max(6,Math.max(...P)*1.05)],"drive current I (mA)","optical power P (mW)");
+   line(g,I,Ph,"#5a4630",1.4,[4,4]); line(g,I,P,"#ff4d3d",2);
+   if(op) dot(g,op.u,op.y,"#e8a33d");
+   legend(g,[["cold L-I","#ff4d3d"],["hot L-I (drifted)","#5a4630"],["operating point","#e8a33d"]]);
+ },
+ capDev:p=>`<b>Fig. 1.</b> Static L-I characteristic of the laser diode with slope efficiency &eta;<sub>d</sub> = ${fmt(p.eta,2)} mW/mA and cold threshold I<sub>th</sub> = ${p.Ith} mA. The dashed curve shows the characteristic after a ${p.drift}% thermal threshold shift; the marker indicates the final closed-loop operating point.`,
+},
+{
+ id:"tec", short:"TEC thermal stage", desc:"Second-order thermal plant",
+ accent:"#e8a33d", stage:"st-src",
+ T:30, dt:0.01, uMin:-1.5, uMax:1.5, yUnit:"K", uUnit:"A", tUnit:"s",
+ fLo:0.002, fHi:5,
+ params:[
+  {k:"K", lbl:"Thermal gain K", unit:"K/A", min:2, max:14, step:0.5, def:8},
+  {k:"tau1", lbl:"Package constant &tau;<sub>1</sub>", unit:"s", min:0.5, max:5, step:0.1, def:1.8},
+  {k:"tau2", lbl:"Junction constant &tau;<sub>2</sub>", unit:"s", min:0.05, max:1, step:0.05, def:0.3},
+  {k:"dist", lbl:"Ambient disturbance", unit:"K", min:0, max:4, step:0.25, def:1.5},
+ ],
+ ref(t){ return t<1 ? 0 : 3.0; },                              /* K above ambient hold */
+ refILC(t,T){ const x=t/T; return 2.5*Math.pow(Math.sin(Math.PI*clamp((x-0.1)/0.8,0,1)),2); },
+ makeState(){ return {x1:0,x2:0,d:0}; },
+ step(s,u,t,p,dt){
+   s.x1 += dt*(p.K*u - s.x1)/p.tau1;
+   s.x2 += dt*(s.x1 - s.x2)/p.tau2;
+   const da = (t>18? -p.dist:0); s.d += dt*(da - s.d)/1.0;     /* filtered ambient step */
+   return s.x2 + s.d + 0.01*rnd();
+ },
+ lin(p){ return {K:p.K, taus:[p.tau1,p.tau2]}; },
+ b0nom(p){ return p.K/(p.tau1+p.tau2); },
+ sign:+1,
+ device(cv,p,op){
+   const T=[],L=[]; for(let i=0;i<=100;i++){const dT=-6+12*i/100; T.push(dT); L.push(1550+0.1*dT);}
+   const g=axes(cv,[-6,6],[1549.3,1550.7],"stage temperature offset ΔT (K)","emission wavelength λ (nm)");
+   line(g,T,L,"#e8a33d",2);
+   if(op) dot(g,op.y,1550+0.1*op.y,"#43d69a");
+   legend(g,[["λ(ΔT), 0.1 nm/K","#e8a33d"],["operating point","#43d69a"]]);
+ },
+ capDev:p=>`<b>Fig. 1.</b> Emission wavelength of the packaged laser as a function of stage temperature offset, assuming a typical DFB tuning coefficient of 0.1 nm/K. Temperature regulation with gain K = ${fmt(p.K,1)} K/A therefore stabilises the emission wavelength; the marker shows the final regulated point.`,
+},
+{
+ id:"mzm", short:"MZM bias lock", desc:"Quadrature locking under drift",
+ accent:"#b58cff", stage:"st-mod",
+ T:12, dt:0.005, uMin:-12, uMax:12, yUnit:"mW", uUnit:"V", tUnit:"s",
+ fLo:0.02, fHi:50,
+ params:[
+  {k:"Vpi", lbl:"Half-wave voltage V<sub>&pi;</sub>", unit:"V", min:3, max:10, step:0.25, def:6},
+  {k:"P0", lbl:"Input power P<sub>0</sub>", unit:"mW", min:0.5, max:4, step:0.1, def:2},
+  {k:"tauA", lbl:"Bias driver constant &tau;<sub>a</sub>", unit:"ms", min:5, max:120, step:5, def:30},
+  {k:"driftR", lbl:"Bias drift rate", unit:"rad/s", min:0, max:0.6, step:0.02, def:0.25},
+ ],
+ ref(t,p){ return 0.5*(p?p.P0:2); },
+ refILC(t,T,p){ const P0=p?p.P0:2; const x=t/T;
+   return 0.5*P0 + 0.35*P0*Math.sin(2*Math.PI*clamp((x-0.1)/0.8,0,1))*(x>0.1&&x<0.9?1:0); },
+ makeState(p){ return {V:(p?p.Vpi:6)/2, phi:0}; },
+ step(s,u,t,p,dt){
+   const tauA=p.tauA/1000;
+   s.V += dt*(u - s.V)/tauA;
+   s.phi = p.driftR*t + 0.5*p.driftR*Math.sin(2*Math.PI*0.18*t);
+   return 0.5*p.P0*(1+Math.cos(Math.PI*s.V/p.Vpi + s.phi)) + 0.004*rnd();
+ },
+ lin(p){ return {K:0.5*p.P0*Math.PI/p.Vpi, taus:[p.tauA/1000]}; },
+ b0nom(p){ const l=this.lin(p); return -l.K/l.taus[0]; },      /* falling slope at quadrature */
+ sign:-1,
+ device(cv,p,op){
+   const V=[],P=[]; for(let i=0;i<=200;i++){const Vi=-2*p.Vpi+4*p.Vpi*i/200;
+     V.push(Vi); P.push(0.5*p.P0*(1+Math.cos(Math.PI*Vi/p.Vpi)));}
+   const g=axes(cv,[-2*p.Vpi,2*p.Vpi],[0,p.P0*1.08],"bias voltage V (V)","transmitted power P (mW)");
+   line(g,V,P,"#b58cff",2);
+   hline(g,0.5*p.P0,"#3a4a60",[4,4]);
+   if(op) dot(g,op.u,op.y,"#43d69a");
+   legend(g,[["P(V) = P₀/2 (1+cos πV/Vπ)","#b58cff"],["quadrature target","#3a4a60"],["locked bias point","#43d69a"]]);
+ },
+ capDev:p=>`<b>Fig. 1.</b> Raised-cosine transfer function of the Mach-Zehnder modulator with V<sub>&pi;</sub> = ${fmt(p.Vpi,2)} V and input power P<sub>0</sub> = ${fmt(p.P0,1)} mW. The controller holds the operating point at quadrature (P = P<sub>0</sub>/2) on the negative slope while the intrinsic bias phase drifts at ${fmt(p.driftR,2)} rad/s.`,
+},
+];
+
+/* ============================================================ controllers */
+const CTRLS=[
+{
+ id:"pid", short:"PID", desc:"Filtered derivative, anti-windup",
+ params:[
+  {k:"Kp", lbl:"Proportional gain K<sub>p</sub>", unit:"", min:0, max:40, step:0.5, def:8, scale:"perPlant"},
+  {k:"Ki", lbl:"Integral gain K<sub>i</sub>", unit:"1/s", min:0, max:80, step:0.5, def:25, scale:"perPlant"},
+  {k:"Kd", lbl:"Derivative gain K<sub>d</sub>", unit:"s", min:0, max:2, step:0.02, def:0.1, scale:"perPlant"},
+ ],
+ make(cp,plant,pp){
+   const sgn=plant.sign; let xi=0, yf=0, init=true; const Tf=0.02*plant.T;
+   return {
+    reset(){ xi=0; yf=0; init=true; },
+    update(r,y,dt){
+      const e=sgn*(r-y);
+      if(init){yf=sgn*y; init=false;}
+      const a=dt/(Tf+dt); yf+=a*(sgn*y-yf);
+      const dY=a*(sgn*y-yf)/dt;                       /* derivative on measurement */
+      let u = cp.Kp*e + xi - cp.Kd*dY;
+      const uc=clamp(u,plant.uMin,plant.uMax);
+      if((u===uc)||((u>uc)&&(e<0))||((u<uc)&&(e>0))) xi += cp.Ki*e*dt;   /* conditional integration */
+      return uc;
+    }};
+ },
+ /* controller TF for closed-loop Bode: C(s)=Kp+Ki/s+Kd s/(Tf s+1) */
+ tf(cp,plant){ const Tf=0.02*plant.T;
+   return w=>{const s=C(0,w);
+     const term=cAdd(C(cp.Kp,0),cAdd(cDiv(C(cp.Ki,0),s),cDiv(cMul(C(cp.Kd,0),s),cAdd(cMul(C(Tf,0),s),C(1,0)))));
+     return term;};},
+},
+{
+ id:"ilc", short:"ILC", desc:"P-type learning, Q-filter",
+ params:[
+  {k:"L", lbl:"Learning gain L", unit:"", min:0, max:3, step:0.05, def:0.8, scale:"perPlant"},
+  {k:"Qw", lbl:"Q-filter window", unit:"samples", min:1, max:41, step:2, def:9},
+  {k:"trials", lbl:"Trials", unit:"", min:2, max:14, step:1, def:8},
+ ],
+ iterative:true,
+},
+{
+ id:"mpc", short:"MPC", desc:"DMC, single move, weighted",
+ params:[
+  {k:"Np", lbl:"Prediction horizon N<sub>p</sub>", unit:"samples", min:5, max:80, step:1, def:30},
+  {k:"lam", lbl:"Move suppression &lambda;", unit:"", min:0, max:5, step:0.05, def:0.4},
+  {k:"Ts", lbl:"Control interval", unit:"&times;dt", min:1, max:20, step:1, def:5},
+ ],
+ make(cp,plant,pp){
+   const lin=plant.lin(pp); const sgn=plant.sign;
+   const Ts=cp.Ts*plant.dt;
+   /* internal first-order model with tau = sum of plant taus (FOPDT-style lumping) */
+   const tau=lin.taus.reduce((a,b)=>a+b,0), K=lin.K*sgn;
+   const a=Math.exp(-Ts/tau), b=K*(1-a);
+   /* step response over horizon */
+   const g=[]; let sr=0; for(let i=0;i<cp.Np;i++){ sr=a*sr+b; g.push(sr); }
+   const gg=g.reduce((s,v)=>s+v*v,0);
+   const Krow=g.map(v=>v/(gg+cp.lam*Math.max(1e-9,K*K)));      /* Nc=1 analytic solution */
+   let xm=0, uPrev=0, k=0;
+   return {
+    reset(){ xm=0; uPrev=(plant.uMin+plant.uMax)/2*0; k=0; },
+    update(r,y,dt){
+      if(k++ % cp.Ts !==0) return uPrev;
+      const ys=sgn*y, rs=sgn*r;
+      const bias=ys-xm;                                        /* DMC offset correction */
+      let du=0, f=xm;
+      for(let i=0;i<cp.Np;i++){ f=a*f+b*uPrev; du+=Krow[i]*(rs-(f+bias)); }
+      uPrev=clamp(uPrev+du,plant.uMin,plant.uMax);
+      xm=a*xm+b*uPrev;
+      return uPrev;
+    }};
+ },
+},
+{
+ id:"adrc", short:"ADRC", desc:"Second-order ESO, bandwidth tuned",
+ params:[
+  {k:"wc", lbl:"Controller bandwidth &omega;<sub>c</sub>", unit:"rad/s", min:1, max:120, step:1, def:25, scale:"perPlant"},
+  {k:"wo", lbl:"Observer bandwidth &omega;<sub>o</sub>", unit:"rad/s", min:2, max:400, step:2, def:100, scale:"perPlant"},
+  {k:"b0m", lbl:"b<sub>0</sub> multiplier", unit:"&times; nominal", min:0.3, max:3, step:0.05, def:1},
+ ],
+ make(cp,plant,pp){
+   const b0=plant.b0nom(pp)*cp.b0m; const sgn=1;               /* b0 carries the sign */
+   let z1=0,z2=0;
+   return {
+    reset(){ z1=0; z2=0; },
+    update(r,y,dt){
+      const kp=cp.wc, b1=2*cp.wo, b2=cp.wo*cp.wo;
+      const u=clamp((kp*(r-z1)-z2)/b0, plant.uMin, plant.uMax);
+      const e=y-z1;
+      z1 += dt*(z2 + b0*u + b1*e);
+      z2 += dt*(b2*e);
+      return u;
+    }};
+ },
+ tf(cp,plant,pp){ /* y->u feedback transfer of linear ADRC (r=0):
+    U = -(kp Z1 + Z2)/b0 ; sZ1=Z2+b0U+b1(Y-Z1); sZ2=b2(Y-Z1)  */
+   const b0=plant.b0nom(pp)*cp.b0m, kp=cp.wc, b1=2*cp.wo, b2=cp.wo*cp.wo;
+   return w=>{const s=C(0,w);
+     /* Z2 = b2 (Y - Z1)/s ; substitute into Z1 eq and U */
+     /* sZ1 = b2(Y-Z1)/s + b0U + b1(Y-Z1)  =>  Z1(s + b1 + b2/s) = Y(b1+b2/s) + b0 U */
+     const A=cAdd(s,cAdd(C(b1,0),cDiv(C(b2,0),s)));
+     const B=cAdd(C(b1,0),cDiv(C(b2,0),s));
+     /* U = -(kp Z1 + b2(Y-Z1)/s)/b0 => b0 U = -kp Z1 - b2 Y/s + b2 Z1/s */
+     /* combine: Z1 = [Y B + b0U]/A ; plug into U expression, solve for U/Y */
+     /* b0U = (b2/s - kp) Z1 - (b2/s) Y  ; let M=(b2/s - kp) */
+     const M=cAdd(cDiv(C(b2,0),s),C(-kp,0));
+     /* b0U = M (YB + b0U)/A - (b2/s) Y  => b0U (1 - M/A) = Y (MB/A - b2/s) */
+     const lhs=cAdd(C(1,0),cMul(C(-1,0),cDiv(M,A)));
+     const rhs=cAdd(cDiv(cMul(M,B),A),cMul(C(-1,0),cDiv(C(b2,0),s)));
+     const U_Y=cDiv(cDiv(rhs,lhs),C(b0,0));
+     return cMul(C(-1,0),U_Y);   /* return C(s) such that u=-C(s)y : loop gain = C*G */
+   };
+ },
+},
+];
+
+/* ============================================================ state */
+let plant=PLANTS[0], ctrl=CTRLS[0];
+const pv={}, cv={};                       /* live parameter values */
+function loadDefaults(){
+  for(const q of plant.params) if(!(plant.id+q.k in pv)) pv[plant.id+q.k]=q.def;
+  for(const q of ctrl.params)  if(!(ctrl.id+plant.id+q.k in cv)) cv[ctrl.id+plant.id+q.k]=ctrlDefault(q);
+}
+function ctrlDefault(q){
+  /* sensible per-plant scaling for gains */
+  const s={apc:1,tec:1,mzm:1}[plant.id];
+  let d=q.def;
+  if(q.scale==="perPlant"){
+    if(plant.id==="tec"){ if(q.k==="Kp")d=0.35; if(q.k==="Ki")d=0.18; if(q.k==="Kd")d=0.25;
+      if(q.k==="wc")d=1.6; if(q.k==="wo")d=6; if(q.k==="L")d=0.5; }
+    if(plant.id==="apc"){ if(q.k==="Kp")d=8; if(q.k==="Ki")d=30; if(q.k==="Kd")d=0.08;
+      if(q.k==="wc")d=30; if(q.k==="wo")d=120; if(q.k==="L")d=0.9; }
+    if(plant.id==="mzm"){ if(q.k==="Kp")d=6; if(q.k==="Ki")d=12; if(q.k==="Kd")d=0.05;
+      if(q.k==="wc")d=18; if(q.k==="wo")d=70; if(q.k==="L")d=0.7; }
+  }
+  return d;
+}
+const P=()=>Object.fromEntries(plant.params.map(q=>[q.k,pv[plant.id+q.k]]));
+const CP=()=>Object.fromEntries(ctrl.params.map(q=>[q.k,cv[ctrl.id+plant.id+q.k]]));
+
+/* ============================================================ simulation */
+function simulate(){
+  seed=12345;
+  const p=P(), cp=CP();
+  if(ctrl.id==="ilc") return simILC(p,cp);
+  const N=Math.round(plant.T/plant.dt);
+  const st=plant.makeState(p);
+  const c=ctrl.make(cp,plant,p); c.reset();
+  const t=new Float64Array(N), r=new Float64Array(N), y=new Float64Array(N), u=new Float64Array(N), e=new Float64Array(N);
+  let uk=0, yk=plant.step(st,0,0,p,0);
+  for(let k=0;k<N;k++){
+    const tk=k*plant.dt; t[k]=tk;
+    r[k]=plant.ref(tk,p);
+    uk=c.update(r[k],yk,plant.dt);
+    yk=plant.step(st,uk,tk,p,plant.dt);
+    y[k]=yk; u[k]=uk; e[k]=r[k]-yk;
+  }
+  return {mode:"time",t,r,y,u,e,p,cp};
+}
+function simILC(p,cp){
+  const Ttr=plant.T/2, dt=plant.dt, N=Math.round(Ttr/dt);
+  const M=Math.round(cp.trials);
+  const uff=new Float64Array(N);
+  const trialsY=[], rms=[];
+  const r=new Float64Array(N), t=new Float64Array(N);
+  for(let k=0;k<N;k++){ t[k]=k*dt; r[k]=plant.refILC(t[k],Ttr,p); }
+  const sgn=plant.sign;
+  let lastE=null,lastU=null;
+  for(let m=0;m<M;m++){
+    seed=999+m;
+    const st=plant.makeState(p);
+    const y=new Float64Array(N), e=new Float64Array(N);
+    let yk=0;
+    const base=(plant.id==="mzm")?p.Vpi/2:0;                 /* hold quadrature bias baseline */
+    for(let k=0;k<N;k++){
+      const uk=clamp(base+uff[k],plant.uMin,plant.uMax);
+      yk=plant.step(st,uk,t[k],p,dt);
+      y[k]=yk; e[k]=r[k]-yk;
+    }
+    trialsY.push(y);
+    rms.push(Math.sqrt(e.reduce((s,v)=>s+v*v,0)/N));
+    /* P-type update with one-sample lead and Q moving average */
+    const upd=new Float64Array(N);
+    for(let k=0;k<N;k++) upd[k]=uff[k]+cp.L*sgn*e[Math.min(N-1,k+1)];
+    const w=Math.max(1,Math.round(cp.Qw)), h=(w-1)/2;
+    for(let k=0;k<N;k++){ let s=0,n=0;
+      for(let j=-h;j<=h;j++){const kk=k+j; if(kk>=0&&kk<N){s+=upd[kk];n++;}}
+      uff[k]=s/n;
+    }
+    lastE=e; lastU=uff;
+  }
+  return {mode:"ilc",t,r,trialsY,rms,uff:lastU,e:lastE,p,cp,Ttr};
+}
+
+/* ============================================================ metrics */
+function metrics(R){
+  if(R.mode==="ilc") return {rms0:R.rms[0], rmsF:R.rms[R.rms.length-1]};
+  const {t,r,y,e}=R;
+  /* analyse the first setpoint step */
+  let k0=0; for(let k=1;k<r.length;k++) if(r[k]!==r[k-1]){k0=k;break;}
+  const rF=r[k0], y0=y[Math.max(0,k0-1)];
+  const span=rF-y0||1e-9;
+  let t10=null,t90=null,peak=-1e9,tset=null;
+  for(let k=k0;k<t.length;k++){
+    const fr=(y[k]-y0)/span;
+    if(t10===null&&fr>=0.1)t10=t[k];
+    if(t90===null&&fr>=0.9)t90=t[k];
+    peak=Math.max(peak,fr);
+    if(r[k]!==rF)break;
+  }
+  for(let k=t.length-1;k>k0;k--){
+    if(r[k]!==rF)break;
+    if(Math.abs((y[k]-rF)/span)>0.02){tset=t[k];break;}
+  }
+  const iae=e.reduce((s,v)=>s+Math.abs(v),0)*plant.dt;
+  return {tr:(t10!==null&&t90!==null)?t90-t10:null, os:Math.max(0,(peak-1)*100), ts:tset, iae};
+}
+
+/* ============================================================ drawing */
+function setupCanvas(cvEl){
+  const dpr=window.devicePixelRatio||1;
+  const w=cvEl.clientWidth, h=cvEl.clientHeight;
+  cvEl.width=w*dpr; cvEl.height=h*dpr;
+  const ctx=cvEl.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {ctx,w,h};
+}
+function axes(cvEl,xl,yl,xlab,ylab,opt={}){
+  const {ctx,w,h}=setupCanvas(cvEl);
+  const m={l:52,r:12,t:10,b:34};
+  ctx.fillStyle="#0d1117"; ctx.fillRect(0,0,w,h);
+  const X=x=>m.l+(opt.xlog?(Math.log10(x)-Math.log10(xl[0]))/(Math.log10(xl[1])-Math.log10(xl[0])):(x-xl[0])/(xl[1]-xl[0]))*(w-m.l-m.r);
+  const Y=y=>h-m.b-(opt.ylog?(Math.log10(y)-Math.log10(yl[0]))/(Math.log10(yl[1])-Math.log10(yl[0])):(y-yl[0])/(yl[1]-yl[0]))*(h-m.t-m.b);
+  /* graticule */
+  ctx.strokeStyle="#232c38"; ctx.lineWidth=1; ctx.font="10px "+getComputedStyle(document.body).getPropertyValue("--mono");
+  ctx.fillStyle="#8b98a8";
+  const ticks=(lo,hi,log)=>{
+    if(log){const a=Math.ceil(Math.log10(lo)),b=Math.floor(Math.log10(hi));const r=[];
+      for(let d=a;d<=b;d++)r.push(Math.pow(10,d));return r;}
+    const span=hi-lo, st=Math.pow(10,Math.floor(Math.log10(span)))*
+      ([1,2,5].find(m=>span/(Math.pow(10,Math.floor(Math.log10(span)))*m)<=6)||5);
+    const r=[]; for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)r.push(v); return r;};
+  for(const v of ticks(xl[0],xl[1],opt.xlog)){const x=X(v);
+    ctx.beginPath();ctx.moveTo(x,m.t);ctx.lineTo(x,h-m.b);ctx.stroke();
+    ctx.textAlign="center";ctx.fillText(opt.xlog?fmtLog(v):trimNum(v),x,h-m.b+14);}
+  for(const v of ticks(yl[0],yl[1],opt.ylog)){const y=Y(v);
+    ctx.beginPath();ctx.moveTo(m.l,y);ctx.lineTo(w-m.r,y);ctx.stroke();
+    ctx.textAlign="right";ctx.fillText(opt.ylog?fmtLog(v):trimNum(v),m.l-6,y+3);}
+  ctx.strokeStyle="#3a4658"; ctx.strokeRect(m.l,m.t,w-m.l-m.r,h-m.t-m.b);
+  ctx.fillStyle="#8b98a8"; ctx.textAlign="center";
+  ctx.fillText(xlab,m.l+(w-m.l-m.r)/2,h-6);
+  ctx.save(); ctx.translate(12,m.t+(h-m.t-m.b)/2); ctx.rotate(-Math.PI/2);
+  ctx.fillText(ylab,0,0); ctx.restore();
+  return {ctx,X,Y,xl,yl,m,w,h,opt};
+}
+const trimNum=v=>Math.abs(v)>=1000?v.toExponential(0):(Math.round(v*100)/100).toString();
+const fmtLog=v=>{const e=Math.round(Math.log10(v));return e>=-1&&e<=3?trimNum(v):"1e"+e;};
+function line(g,xs,ys,col,wd=1.6,dash=[]){
+  const {ctx,X,Y}=g; ctx.strokeStyle=col; ctx.lineWidth=wd; ctx.setLineDash(dash);
+  ctx.beginPath(); let pen=false;
+  for(let i=0;i<xs.length;i++){
+    const yv=ys[i];
+    if(!isFinite(yv)||(g.opt.ylog&&yv<=0)){pen=false;continue;}
+    const x=X(xs[i]),y=clamp(Y(yv),g.m.t-2,g.h-g.m.b+2);
+    pen?ctx.lineTo(x,y):(ctx.moveTo(x,y),pen=true);
+  }
+  ctx.stroke(); ctx.setLineDash([]);
+}
+function hline(g,v,col,dash=[]){line(g,[g.xl[0],g.xl[1]],[v,v],col,1.2,dash);}
+function dot(g,x,y,col){const {ctx,X,Y}=g;ctx.fillStyle=col;ctx.beginPath();ctx.arc(X(x),Y(y),4.5,0,7);ctx.fill();
+  ctx.strokeStyle="#0d1117";ctx.lineWidth=1.5;ctx.stroke();}
+function legend(g,items){
+  const {ctx,m}=g; ctx.font="10.5px "+getComputedStyle(document.body).getPropertyValue("--mono");
+  let y=m.t+13;
+  for(const [txt,col] of items){
+    ctx.strokeStyle=col;ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(m.l+8,y-3);ctx.lineTo(m.l+26,y-3);ctx.stroke();
+    ctx.fillStyle="#c8d2dc";ctx.textAlign="left";ctx.fillText(txt,m.l+31,y); y+=14;
+  }
+}
+
+/* ============================================================ panels */
+function drawAll(){
+  const R=simulate();
+  const p=R.p, cp=R.cp;
+  /* --- device --- */
+  let op=null;
+  if(R.mode==="time"){const n=R.t.length-1; op={u:R.u[n],y:R.y[n]};}
+  else {const y=R.trialsY[R.trialsY.length-1]; op=null;}
+  if(plant.id==="tec"&&R.mode==="time"){const n=R.t.length-1; op={u:R.u[n],y:R.y[n]};}
+  plant.device($("cv-dev"),p,op);
+  $("cap-dev").innerHTML=plant.capDev(p);
+
+  /* --- time --- */
+  if(R.mode==="time"){
+    const ymax=Math.max(...R.r,...R.y)*1.15+1e-6, ymin=Math.min(0,...R.y)*1.1;
+    const g=axes($("cv-time"),[0,plant.T],[ymin,ymax],`time t (${plant.tUnit})`,`optical output (${plant.yUnit})`);
+    line(g,R.t,R.r,"#5ab0ff",1.5,[5,4]);
+    line(g,R.t,R.y,plant.accent,1.9);
+    legend(g,[["reference r(t)","#5ab0ff"],["measured output y(t)",plant.accent]]);
+    const M=metrics(R);
+    $("chips").innerHTML=
+      (M.tr!==null?`<span class="chip">rise <span>${fmt(M.tr,2)} s</span></span>`:"")+
+      `<span class="chip">overshoot <span>${fmt(M.os,1)} %</span></span>`+
+      (M.ts?`<span class="chip">settle (2%) <span>${fmt(M.ts,2)} s</span></span>`:"")+
+      `<span class="chip">IAE <span>${fmt(M.iae,3)}</span></span>`;
+    $("cap-time").innerHTML=`<b>Fig. 2.</b> Closed-loop tracking of the setpoint profile under ${ctrl.short} control (${ctrlParamStr(cp)}). ${timeNote()}`;
+  } else {
+    const ymax=Math.max(...R.r)*1.3+1e-6;
+    const g=axes($("cv-time"),[0,R.Ttr],[Math.min(0,-0.1*ymax),ymax],`trial time t (${plant.tUnit})`,`optical output (${plant.yUnit})`);
+    R.trialsY.forEach((y,m)=>{
+      const f=m/(R.trialsY.length-1||1);
+      line(g,R.t,y,shade(plant.accent,0.25+0.75*f),1+0.9*f);
+    });
+    line(g,R.t,R.r,"#5ab0ff",1.6,[5,4]);
+    legend(g,[["reference trajectory","#5ab0ff"],["trials 1 → "+R.trialsY.length,plant.accent]]);
+    $("chips").innerHTML=`<span class="chip">RMS trial 1 <span>${fmt(R.rms[0],3)}</span></span>
+      <span class="chip">RMS trial ${R.rms.length} <span>${fmt(R.rms[R.rms.length-1],4)}</span></span>`;
+    $("cap-time").innerHTML=`<b>Fig. 2.</b> Trial-domain tracking of the repeated ${plant.yUnit==="K"?"thermal cycling":"optical pulse"} trajectory under P-type ILC (L = ${fmt(cp.L,2)}, Q-window = ${cp.Qw} samples). Later trials are drawn brighter; the feedforward input converges towards the inverse-plant solution.`;
+  }
+
+  /* --- convergence --- */
+  if(R.mode==="ilc"){
+    const g=axes($("cv-conv"),[1,R.rms.length],[Math.max(1e-4,Math.min(...R.rms)*0.5),Math.max(...R.rms)*2],
+      "trial number k",`RMS error (${plant.yUnit})`,{ylog:true});
+    const ks=R.rms.map((_,i)=>i+1);
+    line(g,ks,R.rms,"#43d69a",2);
+    ks.forEach((k,i)=>dot(g,k,R.rms[i],"#43d69a"));
+    $("cap-conv").innerHTML=`<b>Fig. 3.</b> Root-mean-square tracking error against trial number on a logarithmic axis. Monotonic decay indicates that the learning filter satisfies the convergence condition shown in Fig. 4; increasing L accelerates learning at the cost of robustness.`;
+  } else {
+    const ae=R.e.map(Math.abs);
+    const emax=Math.max(...ae)*2, emin=Math.max(1e-5,emax*1e-5);
+    const g=axes($("cv-conv"),[0,plant.T],[emin,emax],`time t (${plant.tUnit})`,`|e(t)| (${plant.yUnit})`,{ylog:true});
+    line(g,R.t,ae,"#43d69a",1.5);
+    $("cap-conv").innerHTML=`<b>Fig. 3.</b> Magnitude of the tracking error on a logarithmic axis. Setpoint changes and the injected disturbance appear as error transients; the decay rate between events reflects the closed-loop bandwidth achieved by the ${ctrl.short} tuning.`;
+  }
+
+  /* --- frequency --- */
+  drawFreq(R);
+  /* --- bench highlight --- */
+  for(const id of ["st-src","st-mod","st-det"]) $(id).querySelector("rect").classList.remove("active");
+  const box=$(plant.stage).querySelector("rect"); box.classList.add("active"); box.style.stroke=plant.accent;
+  for(const b of ["beam1","beam2"]) $(b).setAttribute("stroke",plant.accent);
+  document.documentElement.style.setProperty("--accent",plant.accent);
+}
+
+function shade(hex,f){
+  const n=parseInt(hex.slice(1),16),r=n>>16,gg=(n>>8)&255,b=n&255;
+  return `rgba(${r},${gg},${b},${f})`;
+}
+function ctrlParamStr(cp){
+  return ctrl.params.map(q=>`${q.k.replace("lam","λ").replace("wc","ωc").replace("wo","ωo")} = ${fmt(cp[q.k],2)}`).join(", ");
+}
+function timeNote(){
+  if(plant.id==="apc") return "The plant includes the L-I threshold nonlinearity, slope-efficiency droop and a slow thermal threshold drift that the loop must reject.";
+  if(plant.id==="tec") return "An ambient temperature step enters at t = 18 s and must be rejected to keep the emission wavelength on grid.";
+  return "The intrinsic bias phase drifts continuously, so holding quadrature requires sustained integral or disturbance-estimating action.";
+}
+
+function drawFreq(R){
+  const p=R.p, cp=R.cp, lin=plant.lin(p);
+  const nF=160, fLo=plant.fLo, fHi=plant.fHi;
+  const fs=[]; for(let i=0;i<nF;i++) fs.push(fLo*Math.pow(fHi/fLo,i/(nF-1)));
+  const G=w=>{let g=C(lin.K,0);
+    for(const tau of lin.taus) g=cDiv(g,C(1,w*tau)); return g;};
+  const dB=x=>20*Math.log10(Math.max(1e-8,x));
+  const mg=fs.map(f=>dB(cAbs(G(2*Math.PI*f))));
+
+  if(ctrl.id==="ilc"){
+    /* convergence factor |Q(e^{jw})| |1 - L G(e^{jw})| with sign handling */
+    const dt=plant.dt, w0=Math.max(1,Math.round(cp.Qw));
+    const rho=fs.map(f=>{
+      const w=2*Math.PI*f;
+      const Gd=G(w);                                    /* continuous approx of lifted map */
+      const t1=cAdd(C(1,0),cMul(C(-cp.L*plant.sign,0),Gd));
+      /* moving-average Q magnitude */
+      const x=w*dt*w0/2, q=Math.abs(x<1e-9?1:Math.sin(x)/(w0*Math.sin(w*dt/2)||1e-9));
+      return q*cAbs(t1);
+    });
+    const g=axes($("cv-freq"),[fLo,fHi],[0,Math.min(3,Math.max(1.4,...rho)*1.1)],
+      "frequency f (Hz)","convergence factor ρ(f)",{xlog:true});
+    hline(g,1,"#3a4a60",[4,4]);
+    line(g,fs,rho,"#43d69a",2);
+    legend(g,[["ρ(f) = |Q(1 − L·G)|","#43d69a"],["stability bound ρ = 1","#3a4a60"]]);
+    $("cap-freq").innerHTML=`<b>Fig. 4.</b> Frequency-domain monotonic convergence factor of the P-type ILC with Q-filtering. Learning is contractive at frequencies where ρ(f) &lt; 1; the Q-filter deliberately sacrifices high-frequency learning to guarantee robustness against model error and noise.`;
+    return;
+  }
+
+  let cl=null, lbl="";
+  if(ctrl.id==="pid"||ctrl.id==="adrc"){
+    const Ctf=ctrl.tf(cp,plant,p);
+    cl=fs.map(f=>{const w=2*Math.PI*f;
+      const L=cMul(Ctf(w),cMul(G(w),C(ctrl.id==="pid"?plant.sign:1,0)));
+      const T=cDiv(L,cAdd(C(1,0),L));
+      return dB(cAbs(T));});
+    lbl="closed loop |T(jω)|";
+  }
+  const lo=-50, hi=15;
+  const g=axes($("cv-freq"),[fLo,fHi],[lo,hi],"frequency f (Hz)","magnitude (dB)",{xlog:true});
+  hline(g,-3,"#3a4a60",[4,4]);
+  line(g,fs,mg.map(v=>clamp(v,lo,hi)),"#5a6b82",1.6,[2,3]);
+  const items=[["plant |G(jω)| (linearised)","#5a6b82"],["−3 dB line","#3a4a60"]];
+  if(cl){ line(g,fs,cl.map(v=>clamp(v,lo,hi)),plant.accent,2); items.unshift([lbl,plant.accent]); }
+  else{
+    /* MPC: mark achieved bandwidth from step response */
+    const M=metrics(R);
+    if(M.tr){ const fb=0.35/M.tr;
+      line(g,[fb,fb],[lo,hi],plant.accent,1.6,[6,4]);
+      items.unshift([`achieved bandwidth ≈ ${fmt(fb,2)} Hz (0.35/t_r)`,plant.accent]); }
+  }
+  legend(g,items);
+  $("cap-freq").innerHTML = ctrl.id==="mpc"
+   ? `<b>Fig. 4.</b> Linearised plant magnitude response at the operating point. Because the constrained receding-horizon law has no fixed transfer function, the achieved closed-loop bandwidth is estimated from the simulated rise time as f<sub>b</sub> ≈ 0.35/t<sub>r</sub> and marked with the dashed line.`
+   : `<b>Fig. 4.</b> Linearised plant magnitude response and the analytic closed-loop complementary sensitivity |T(jω)| for the current ${ctrl.short} tuning. Raising the loop bandwidth beyond the plant corner frequency trades disturbance rejection against noise amplification and actuator effort.`;
+}
+
+/* ============================================================ UI */
+function buildSegs(){
+  const ps=$("plantSeg"); ps.innerHTML="";
+  PLANTS.forEach(pl=>{
+    const b=document.createElement("button");
+    b.innerHTML=`${pl.short}<small>${pl.desc}</small>`;
+    b.className=pl===plant?"on":""; b.style.setProperty("--accent",pl.accent);
+    b.onclick=()=>{plant=pl;loadDefaults();buildSegs();buildSliders();drawAll();};
+    ps.appendChild(b);
+  });
+  const cs=$("ctrlSeg"); cs.innerHTML="";
+  CTRLS.forEach(ct=>{
+    const b=document.createElement("button");
+    b.innerHTML=`${ct.short}<small>${ct.desc}</small>`;
+    b.className=ct===ctrl?"on":"";
+    b.onclick=()=>{ctrl=ct;loadDefaults();buildSegs();buildSliders();drawAll();};
+    cs.appendChild(b);
+  });
+}
+function buildSliders(){
+  const host=$("sliders"); host.innerHTML="";
+  const addGrp=txt=>{const d=document.createElement("div");d.className="grp";d.textContent=txt;host.appendChild(d);};
+  const add=(q,store,key)=>{
+    const d=document.createElement("div"); d.className="sl";
+    const val=store[key];
+    d.innerHTML=`<label>${q.lbl} <i>${q.unit}</i></label><div class="val"></div>
+      <input type="range" min="${q.min}" max="${q.max}" step="${q.step}" value="${val}">`;
+    const inp=d.querySelector("input"), vd=d.querySelector(".val");
+    const show=v=>vd.textContent=fmt(v, (q.step<0.1?2:(q.step<1?2:0)));
+    show(val);
+    inp.addEventListener("input",()=>{store[key]=parseFloat(inp.value);show(inp.value);requestDraw();});
+    host.appendChild(d);
+  };
+  addGrp("Plant · "+plant.short);
+  plant.params.forEach(q=>add(q,pv,plant.id+q.k));
+  addGrp("Controller · "+ctrl.short);
+  ctrl.params.forEach(q=>{
+    const key=ctrl.id+plant.id+q.k;
+    if(!(key in cv)) cv[key]=ctrlDefault(q);
+    add(q,cv,key);
+  });
+}
+let raf=null;
+function requestDraw(){ if(raf)return; raf=requestAnimationFrame(()=>{raf=null;drawAll();}); }
+
+document.querySelectorAll("[data-png]").forEach(b=>{
+  b.onclick=()=>{const c=$(b.dataset.png);
+    const a=document.createElement("a");
+    a.download=`${plant.id}_${ctrl.id}_${b.dataset.png.replace("cv-","")}.png`;
+    a.href=c.toDataURL("image/png"); a.click();};
+});
+window.addEventListener("resize",requestDraw);
+
+loadDefaults(); buildSegs(); buildSliders(); drawAll();
+
+/* PWA */
+if("serviceWorker" in navigator)
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+
+/* PWA install prompt */
+let deferredPrompt;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  const installBar = document.createElement("div");
+  installBar.id = "install-bar";
+  installBar.style.cssText = "position:fixed;bottom:0;left:0;right:0;background:#1c2431;border-top:1px solid #2b3648;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;z-index:999;font-family:system-ui,sans-serif";
+  installBar.innerHTML = `<span style="color:#d9e0ea;font-size:13px">Install Optoelectronics Playground</span>
+    <span style="display:flex;gap:8px">
+      <button id="install-dismiss" style="background:none;border:1px solid #2b3648;color:#8b98a8;font-size:12px;padding:6px 14px;border-radius:6px;cursor:pointer">Later</button>
+      <button id="install-accept" style="background:#ff4d3d;border:none;color:#fff;font-size:12px;padding:6px 18px;border-radius:6px;cursor:pointer;font-weight:600">Install</button>
+    </span>`;
+  document.body.appendChild(installBar);
+  document.getElementById("install-accept").onclick = async () => {
+    installBar.remove();
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+  };
+  document.getElementById("install-dismiss").onclick = () => installBar.remove();
+});
+</script>
+</body>
+</html>
